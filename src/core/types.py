@@ -1,0 +1,54 @@
+from dataclasses import dataclass
+from typing import Any, Callable
+from uuid import UUID
+
+from pipecat.frames.frames import SystemFrame
+from pipecat.runner.types import RunnerArguments
+from pipecat.pipeline.task import PipelineTask
+from typing import NotRequired, TypedDict
+
+
+@dataclass
+class ConversationInfoFrame(SystemFrame):
+    id: UUID
+
+    def __init__(
+        self,
+        id: UUID,
+        system_prompt: str,
+        ref_id: str,
+        stream_id: str,
+        custom_params: dict[str, Any],
+        chat: bool = False,
+    ):
+        self.name = "ConversationInfo"
+        self.__post_init__()
+        self.id = id  # type: ignore
+        self.system_prompt = system_prompt
+        self.ref_id = ref_id
+        self.stream_id = stream_id
+        self.custom_params = custom_params
+        self.chat = chat
+
+
+@dataclass
+class LiveKitRunnerArguments(RunnerArguments):
+    room_name: str
+    token: str
+    url: str
+
+
+class LLMHistoryMessage(TypedDict):
+    role: str
+    content: str
+    timestamp: str
+    user_id: NotRequired[str]
+
+
+@dataclass
+class CallTimeout:
+    timeout: int = 600
+    message: str = "Bye"
+
+
+GetTaskType = Callable[[], PipelineTask | None]

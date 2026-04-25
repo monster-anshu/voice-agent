@@ -4,4 +4,9 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "fastapi[standard]>=0.136.1",
+    "pipecat-ai-whisker>=1.0.0",
+    "pipecat-ai[livekit,openai,runner,webrtc]>=1.0.0",
+    "pydantic>=2.13.3",
+]
