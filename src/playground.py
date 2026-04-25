@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from uuid import uuid7
 from zoneinfo import ZoneInfo
 
@@ -29,9 +30,13 @@ async def bot(runner_args: SmallWebRTCRunnerArguments):
     body_data["call_datetime_iso"] = now.isoformat()
     body_data["call_datetime"] = now.strftime("%b %d %Y, %H:%M:%S")
 
+    prompt_file = Path.cwd() / "prompts/himanshu.md"
+    with open(prompt_file, "r", encoding="utf-8") as f:
+        system_prompt = f.read()
+
     conversation = ConversationInfoFrame(
         id=conversation_id,
-        system_prompt="You are AI.",
+        system_prompt=system_prompt,
         ref_id=call_id,
         stream_id=str(conversation_id) + "_STREAM",
         custom_params=body_data,
