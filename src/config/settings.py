@@ -21,6 +21,11 @@ class Settings:
     SONIOX_API_KEY = os.environ.get("SONIOX_API_KEY", "")
     SMALLEST_API_KEY = os.environ.get("SMALLEST_API_KEY", "")
 
+    # LiveKit
+    LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
+    LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
+    LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "")
+
 
 # Global instance
 app_settings = Settings()

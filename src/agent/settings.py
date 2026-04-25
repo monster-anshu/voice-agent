@@ -14,4 +14,4 @@ class AgentSettings:
     record: bool = True
     first_message_mode: FirstMessageMode = FirstMessageMode.SYSTEM
     first_message: str = ""
-    observe: bool = True
+    observe: bool = False

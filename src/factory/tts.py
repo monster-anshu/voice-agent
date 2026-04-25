@@ -5,8 +5,9 @@ from config.settings import app_settings
 def create_tts_service():
 
     settings = SmallestTTSSettings(
-        voice="anuja",
+        voice="voice_B7Bq6ZgkJj",
         model="lightning-v3.1",
+        language="auto",
     )
 
     service = SmallestTTSService(

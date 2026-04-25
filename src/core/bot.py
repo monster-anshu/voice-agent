@@ -42,6 +42,7 @@ from pipecat.turns.user_turn_strategies import (
 )
 from agent.settings import AgentSettings, FirstMessageMode
 from core.idle_handler import IdleHandler
+from core.livekit import LivekiSession
 from core.recording import start_recording
 from core.transport import prepare_transport
 from core.types import CallTimeout, ConversationInfoFrame, LLMHistoryMessage
@@ -49,6 +50,7 @@ from factory.llm import create_llm_service
 from factory.stt import create_stt_service
 from factory.tts import create_tts_service
 from pipecat_whisker import WhiskerObserver
+from pipecat.transports.livekit.transport import LiveKitTransport
 
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 
@@ -59,14 +61,7 @@ class VoiceBotRunner:
         self.task: PipelineTask | None = None
         self.recording = None
         self.agent_settings = AgentSettings()
-
-    async def wait_for_participant(self, event: asyncio.Event, task: PipelineTask):
-        try:
-            await asyncio.wait_for(event.wait(), timeout=10)
-            logger.info("Participant joined within 10 seconds")
-        except asyncio.TimeoutError:
-            logger.warning("No participant joined in 10s, cancelling bot")
-            await task.cancel()
+        self.messages = []
 
     async def run_bot(
         self,
@@ -155,7 +150,7 @@ class VoiceBotRunner:
 
         system_prompt = conversation.system_prompt
 
-        messages: list[LLMContextMessage] = [
+        self.messages: list[LLMContextMessage] = [
             {
                 "role": "system",
                 "content": system_prompt,
@@ -163,7 +158,7 @@ class VoiceBotRunner:
         ]
 
         context = LLMContext(
-            messages=messages,
+            messages=self.messages,
         )
 
         vad_analyzer = SileroVADAnalyzer(
@@ -302,7 +297,7 @@ class VoiceBotRunner:
         @transport.event_handler("on_client_connected")
         async def on_client_connected(transport: BaseTransport, client: Any):  # pyright: ignore[reportUnusedFunction]
             logger.info("Client connected")
-            await self.kick_start(messages)
+            await self.kick_start()
 
         @transport.event_handler("on_client_disconnected")
         async def on_client_disconnected(transport: BaseTransport, client: Any):  # pyright: ignore[reportUnusedFunction]
@@ -334,27 +329,21 @@ class VoiceBotRunner:
             # except:
             #     pass
 
-        # if isinstance(transport, LiveKitTransport):
-        #     self.setup_livekit(transport, task, task.rtvi, kick_start)
+        livekit_sesison = None
+        if isinstance(transport, LiveKitTransport):
+            livekit_sesison = LivekiSession(transport)
+            livekit_sesison.setup_livekit(task, task.rtvi, self.kick_start)
 
         runner = PipelineRunner(handle_sigint=False, force_gc=True)
 
         await runner.run(self.task)
 
-        # if isinstance(transport, LiveKitTransport):
-        #     room_name = None
-        #     try:
-        #         room_name = transport._client._room_name  # type: ignore
-        #         async with self.livekit_rest_helper() as rest_helper:
-        #             await rest_helper.delete_room_by_name(room_name)
-        #             logger.debug(f"LiveKit room deleted: {room_name}")
-
-        #     except Exception as exc:
-        #         logger.error(f"Failed to delete LiveKit room {room_name}: {exc}")
+        if livekit_sesison:
+            await livekit_sesison.delete_room()
 
         return True
 
-    async def kick_start(self, messages: list[LLMContextMessage]):
+    async def kick_start(self):
         if not self.task:
             return
 
@@ -363,6 +352,7 @@ class VoiceBotRunner:
 
         agent_settings = self.agent_settings
         task = self.task
+        messages = self.messages
 
         if agent_settings.first_message_mode == FirstMessageMode.USER:
             return
@@ -373,6 +363,3 @@ class VoiceBotRunner:
         elif agent_settings.first_message_mode == FirstMessageMode.STATIC:
             message = agent_settings.first_message or ""
             await task.queue_frames([TTSSpeakFrame(message, append_to_context=True)])
-
-    async def on_pipeline_finished(self, event: str, frame: EndFrame | CancelFrame):
-        pass

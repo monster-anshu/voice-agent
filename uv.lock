@@ -1898,6 +1898,7 @@ name = "voice-agent"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "aiohttp" },
     { name = "fastapi", extra = ["standard"] },
     { name = "pipecat-ai", extra = ["livekit", "openai", "runner", "webrtc"] },
     { name = "pipecat-ai-whisker" },
@@ -1906,6 +1907,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.13.5" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.136.1" },
     { name = "pipecat-ai", extras = ["livekit", "openai", "runner", "webrtc"], specifier = ">=1.0.0" },
     { name = "pipecat-ai-whisker", specifier = ">=1.0.0" },
