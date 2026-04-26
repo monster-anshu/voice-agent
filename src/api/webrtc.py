@@ -11,7 +11,7 @@ from config.settings import app_settings
 router = APIRouter()
 
 
-@router.get("/webrtc/api/offer")
+@router.get("/api/v1/voice-agent/offer")
 async def offer():
 
     # Create conversation context
