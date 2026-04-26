@@ -39,8 +39,7 @@ async def offer():
         file_path = Path.cwd() / "src/livekit_bot.py"
 
         cmd = [
-            "uv",
-            "run",
+            "python",
             str(file_path),
             "-r",
             room_name,
