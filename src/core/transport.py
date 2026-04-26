@@ -1,7 +1,5 @@
 from pipecat.runner.types import RunnerArguments, SmallWebRTCRunnerArguments
 from pipecat.transports.base_transport import TransportParams
-from pipecat.transports.livekit.transport import LiveKitParams, LiveKitTransport
-from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
 
 from .types import LiveKitRunnerArguments, ConversationInfoFrame
 
@@ -16,6 +14,8 @@ def prepare_transport(
 
     match runner_args:
         case SmallWebRTCRunnerArguments():
+            from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
+
             transport = SmallWebRTCTransport(
                 params=TransportParams(
                     audio_in_enabled=True,
@@ -27,6 +27,11 @@ def prepare_transport(
             )
 
         case LiveKitRunnerArguments():
+            from pipecat.transports.livekit.transport import (
+                LiveKitParams,
+                LiveKitTransport,
+            )
+
             transport = LiveKitTransport(
                 params=LiveKitParams(
                     audio_in_enabled=not conversation.chat,
