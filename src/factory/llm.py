@@ -5,8 +5,8 @@ from config.settings import app_settings
 def create_llm_service():
 
     settings = BaseOpenAILLMService.Settings(
-        max_completion_tokens=150,
-        temperature=1.0,
+        max_completion_tokens=50,
+        temperature=0.4,
         extra=dict(),
         model="google/gemma-4-26B-A4B-it",
     )
