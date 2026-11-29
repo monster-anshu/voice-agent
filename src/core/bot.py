@@ -44,7 +44,7 @@ from core.idle_handler import IdleHandler
 from core.livekit import LivekiSession
 from core.recording import start_recording
 from core.transport import prepare_transport
-from core.types import CallTimeout, ConversationInfoFrame, LLMHistoryMessage
+from core.types import CallTimeout, ConversationInfoFrame, EndedReason, LLMHistoryMessage
 from factory.llm import create_llm_service
 from factory.stt import create_stt_service
 from factory.tts import create_tts_service
@@ -92,7 +92,7 @@ class VoiceBotRunner:
             if message:
                 frames.append(TTSSpeakFrame(message))
 
-            frames.append(EndFrame("call_timeout"))
+            frames.append(EndFrame(EndedReason.CALL_TIMEOUT))
 
             await task.queue_frames(frames)
 
@@ -246,6 +246,9 @@ class VoiceBotRunner:
             strategy: str,
             message: UserTurnStoppedMessage,
         ):
+            if not message.content:
+                return
+
             tr: LLMHistoryMessage = {
                 "role": "user",
                 "content": message.content,
@@ -294,7 +297,7 @@ class VoiceBotRunner:
         @transport.event_handler("on_client_disconnected")
         async def on_client_disconnected(transport: BaseTransport, client: Any):  # pyright: ignore[reportUnusedFunction]
             logger.info("Client disconnected")
-            await task.cancel()
+            await task.cancel(reason=EndedReason.USER)
 
         # call_timeout_task = task_manager.create_task(  # type: ignore
         #     self._handle_timeout(task, agent_settings.timeouts.call_timeout),
@@ -309,12 +312,16 @@ class VoiceBotRunner:
                 and (not stt_service or not tts_service)
             ):
                 logger.error("Invalid services")
-                await task.cancel(reason="invalid_service")
+                await task.cancel(reason=EndedReason.INVALID_SERVICE)
 
         @task.event_handler("on_pipeline_finished")
         async def on_pipeline_finished(event: str, frame: EndFrame | CancelFrame):  # pyright: ignore[reportUnusedFunction]
             if self.recording:
                 self.recording.stop_recording()
+
+            default = EndedReason.UNKNOWN if isinstance(frame, EndFrame) else EndedReason.USER
+            conversation.ended_reason = frame.reason or default
+            logger.info(f"Call ended: {conversation.ended_reason}")
 
             # try:
             #     call_timeout_task.cancel()

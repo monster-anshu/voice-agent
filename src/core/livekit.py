@@ -8,6 +8,7 @@ from pipecat.pipeline.worker import PipelineWorker
 from loguru import logger
 from pipecat.transports.livekit.utils import LiveKitRESTHelper
 from config.settings import app_settings
+from core.types import EndedReason
 
 
 class LivekiSession:
@@ -24,7 +25,7 @@ class LivekiSession:
             logger.info("Participant joined within 10 seconds")
         except asyncio.TimeoutError:
             logger.warning("No participant joined in 10s, cancelling bot")
-            await task.cancel()
+            await task.cancel(reason=EndedReason.NO_PARTICIPANT)
 
     def setup_livekit(
         self,
@@ -56,7 +57,7 @@ class LivekiSession:
         @transport.event_handler("on_participant_disconnected")
         async def on_participant_disconnected(transport: LiveKitTransport, p_id: str):  # pyright: ignore[reportUnusedFunction]
             logger.info(f"Participant disconnected {p_id}")
-            await task.cancel()
+            await task.cancel(reason=EndedReason.USER)
 
     @asynccontextmanager
     async def livekit_rest_helper(self):
