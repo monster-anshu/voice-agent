@@ -1,52 +1,29 @@
-from dataclasses import dataclass
-from enum import Enum
-from typing import Any
-from uuid import UUID
+from datetime import datetime
+from pathlib import Path
+from uuid import uuid7
+from zoneinfo import ZoneInfo
 
-from pipecat.frames.frames import SystemFrame
-
-
-@dataclass
-class ConversationPermissions:
-    transfer_tool: bool = False
+from core.types import ConversationInfoFrame
 
 
-class CallType(str, Enum):
-    WEB = "web"
-    PSTN = "pstn"
+def build_conversation() -> ConversationInfoFrame:
+    """Create a conversation with call-time variables and the default prompt."""
+    conversation_id = uuid7()
 
+    now = datetime.now().astimezone(ZoneInfo("Asia/Kolkata"))
+    body_data = {
+        "call_time": now.strftime("%H:%M:%S"),
+        "call_date": now.strftime("%b %d %Y"),
+        "call_datetime_iso": now.isoformat(),
+        "call_datetime": now.strftime("%b %d %Y, %H:%M:%S"),
+    }
 
-class CallDirection(str, Enum):
-    INBOUND = "inbound"
-    OUTBOUND = "outbound"
+    system_prompt = (Path.cwd() / "prompts/himanshu.md").read_text(encoding="utf-8")
 
-
-@dataclass
-class ConversationInfoFrame(SystemFrame):
-    id: UUID
-
-    def __init__(
-        self,
-        id: UUID,
-        system_prompt: str,
-        ref_id: str,
-        stream_id: str,
-        direction: CallDirection,
-        user_id: int,
-        custom_params: dict[str, Any],
-        call_type: CallType,
-        permissions: ConversationPermissions = ConversationPermissions(),
-        chat: bool = False,
-    ):
-        self.name = "ConversationInfo"
-        self.__post_init__()
-        self.id = id  # type: ignore
-        self.system_prompt = system_prompt
-        self.ref_id = ref_id
-        self.stream_id = stream_id
-        self.user_id = user_id
-        self.custom_params = custom_params
-        self.permissions = permissions
-        self.call_type = call_type
-        self.direction = direction
-        self.chat = chat
+    return ConversationInfoFrame(
+        id=conversation_id,
+        system_prompt=system_prompt,
+        ref_id=str(conversation_id),
+        stream_id=str(conversation_id) + "_STREAM",
+        custom_params=body_data,
+    )

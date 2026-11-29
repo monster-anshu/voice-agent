@@ -1,14 +1,11 @@
 import argparse
 import asyncio
-from datetime import datetime
-from pathlib import Path
 from typing import Optional
-from uuid import uuid7
-from zoneinfo import ZoneInfo
 from loguru import logger
 
 from core.bot import VoiceBotRunner
-from core.types import ConversationInfoFrame, LiveKitRunnerArguments
+from core.conversation import build_conversation
+from core.types import LiveKitRunnerArguments
 
 
 async def configure_with_args(parser: Optional[argparse.ArgumentParser] = None):
@@ -79,27 +76,7 @@ async def main():
 
     (url, token, room_name) = await configure_with_args()
 
-    conversation_id = uuid7()
-
-    body_data = dict[str, str]()
-
-    now = datetime.now().astimezone(ZoneInfo("Asia/Kolkata"))
-    body_data["call_time"] = now.strftime("%H:%M:%S")
-    body_data["call_date"] = now.strftime("%b %d %Y")
-    body_data["call_datetime_iso"] = now.isoformat()
-    body_data["call_datetime"] = now.strftime("%b %d %Y, %H:%M:%S")
-
-    prompt_file = Path.cwd() / "prompts/himanshu.md"
-    with open(prompt_file, "r", encoding="utf-8") as f:
-        system_prompt = f.read()
-
-    conversation = ConversationInfoFrame(
-        id=conversation_id,
-        system_prompt=system_prompt,
-        ref_id=str(conversation_id),
-        stream_id=str(conversation_id) + "_STREAM",
-        custom_params=body_data,
-    )
+    conversation = build_conversation()
 
     voice_agent_runner = VoiceBotRunner()
 

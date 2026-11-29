@@ -313,9 +313,6 @@ class VoiceBotRunner:
 
         @task.event_handler("on_pipeline_finished")
         async def on_pipeline_finished(event: str, frame: EndFrame | CancelFrame):  # pyright: ignore[reportUnusedFunction]
-            if self.recording:
-                self.recording.stop_recording()
-
             default = EndedReason.UNKNOWN if isinstance(frame, EndFrame) else EndedReason.USER
             conversation.ended_reason = frame.reason or default
             logger.info(f"Call ended: {conversation.ended_reason}")
@@ -335,7 +332,6 @@ class VoiceBotRunner:
             await runner.add_workers(task)
             if whisker:
                 await runner.add_workers(whisker)
-            setup_started_at = time.perf_counter()
             await runner.run()
 
             for leftover in task.task_manager.current_tasks():  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
