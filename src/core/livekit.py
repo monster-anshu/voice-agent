@@ -1,16 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager
-import json
 from typing import Awaitable, Callable
 
 import aiohttp
 from pipecat.transports.livekit.transport import LiveKitTransport
-from pipecat.pipeline.task import PipelineTask
-from pipecat.processors.frameworks.rtvi import RTVIProcessor
+from pipecat.pipeline.worker import PipelineWorker
 from loguru import logger
-import pipecat.processors.frameworks.rtvi.models as RTVI
 from pipecat.transports.livekit.utils import LiveKitRESTHelper
 from config.settings import app_settings
+from core.types import EndedReason
 
 
 class LivekiSession:
@@ -21,18 +19,17 @@ class LivekiSession:
         self.transport = transport
         self.room_name = transport._client._room_name  # pyright: ignore[reportPrivateUsage]
 
-    async def wait_for_participant(self, event: asyncio.Event, task: PipelineTask):
+    async def wait_for_participant(self, event: asyncio.Event, task: PipelineWorker):
         try:
             await asyncio.wait_for(event.wait(), timeout=10)
             logger.info("Participant joined within 10 seconds")
         except asyncio.TimeoutError:
             logger.warning("No participant joined in 10s, cancelling bot")
-            await task.cancel()
+            await task.cancel(reason=EndedReason.NO_PARTICIPANT)
 
     def setup_livekit(
         self,
-        task: PipelineTask,
-        rtvi: RTVIProcessor,
+        task: PipelineWorker,
         kick_start: Callable[..., Awaitable[None]],
     ):
         timeout_event = asyncio.Event()
@@ -53,16 +50,14 @@ class LivekiSession:
 
             await kick_start()
 
-        @transport.event_handler("on_data_received")
-        async def on_data_received(transport: LiveKitTransport, data: str, p_id: str):  # pyright: ignore[reportUnusedFunction]
-            json_data = json.loads(data)
-            message = RTVI.Message(**json_data)
-            await rtvi.handle_message(message)
+        # No on_data_received handler: LiveKitTransport already pushes every data
+        # packet to the RTVIProcessor via push_app_message. Handling it here too
+        # dispatched each client message twice.
 
         @transport.event_handler("on_participant_disconnected")
         async def on_participant_disconnected(transport: LiveKitTransport, p_id: str):  # pyright: ignore[reportUnusedFunction]
             logger.info(f"Participant disconnected {p_id}")
-            await task.cancel()
+            await task.cancel(reason=EndedReason.USER)
 
     @asynccontextmanager
     async def livekit_rest_helper(self):

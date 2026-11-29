@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+
+from core.types import CallTimeout
 
 
 class FirstMessageMode(int, Enum):
@@ -15,3 +17,6 @@ class AgentSettings:
     first_message_mode: FirstMessageMode = FirstMessageMode.SYSTEM
     first_message: str = ""
     observe: bool = False
+    opening_interruptible: bool = False
+    silence_timeout_attempts: int = 3
+    call_timeout: CallTimeout = field(default_factory=CallTimeout)

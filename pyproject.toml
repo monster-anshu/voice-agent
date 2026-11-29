@@ -7,7 +7,7 @@ requires-python = ">=3.14"
 dependencies = [
     "aiohttp>=3.13.5",
     "fastapi[standard]>=0.136.1",
-    "pipecat-ai-whisker>=1.0.0",
-    "pipecat-ai[livekit,openai,runner,webrtc]>=1.0.0",
+    "pipecat-ai-whisker>=2.0.1",
+    "pipecat-ai[livekit,openai,runner,silero,smallest,soniox,tracing,webrtc]>=1.17.0",
     "pydantic>=2.13.3",
 ]

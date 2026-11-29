@@ -1,5 +1,5 @@
 from pipecat.frames.frames import (
-    EndTaskFrame,
+    EndWorkerFrame,
     LLMMessagesAppendFrame,
     TTSSpeakFrame,
 )
@@ -8,6 +8,8 @@ from pipecat.processors.aggregators.llm_response_universal import (
 )
 from pipecat.processors.frame_processor import FrameDirection
 
+from core.types import EndedReason
+
 
 class IdleHandler:
     """Helper class to manage user idle retry logic."""
@@ -15,6 +17,7 @@ class IdleHandler:
     def __init__(self, threshold: int = 3):
         self._retry_count = 0
         self.threshold = threshold
+        self._ended = False
 
     def reset(self):
         """Reset the retry count when user becomes active."""
@@ -22,6 +25,10 @@ class IdleHandler:
 
     async def handle_idle(self, aggregator: LLMUserAggregator):
         """Handle user idle event with escalating prompts."""
+        if self._ended:
+            # End already sent; ignore idle events fired before shutdown completes.
+            return
+
         self._retry_count += 1
 
         if self._retry_count == 1:
@@ -40,10 +47,11 @@ class IdleHandler:
             await aggregator.push_frame(LLMMessagesAppendFrame([message], run_llm=True))
         else:
             # Third attempt: End the conversation
+            self._ended = True
             await aggregator.push_frame(
                 TTSSpeakFrame(
                     "It seems like you're busy right now. Have a nice day!",
                     append_to_context=True,
                 )
             )
-            await aggregator.push_frame(EndTaskFrame("user_idle_timeout"), FrameDirection.UPSTREAM)
+            await aggregator.push_frame(EndWorkerFrame(EndedReason.USER_IDLE_TIMEOUT), FrameDirection.UPSTREAM)

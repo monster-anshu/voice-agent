@@ -45,7 +45,6 @@ def start_recording(conversation: ConversationInfoFrame):
 
     chunk_counter = {"count": 1}
 
-    filename = f"recordings/conversation_{conversation.id}.wav"
     filename = Path.cwd() / f"recordings/conversation_{conversation.id}.wav"
     filename.parent.mkdir(parents=True, exist_ok=True)
     filename = str(filename)
