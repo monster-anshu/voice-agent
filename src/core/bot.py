@@ -31,6 +31,7 @@ from pipecat.runner.types import (
 from pipecat.services.stt_service import STTService
 from pipecat.services.tts_service import TTSService
 from pipecat.transports.base_transport import BaseTransport
+from pipecat.turns.empty_user_turn import EmptyUserTurnConfig
 from pipecat.turns.user_mute import (
     BaseUserMuteStrategy,
     FirstSpeechUserMuteStrategy,
@@ -65,6 +66,7 @@ class VoiceBotRunner:
         self.agent_settings = AgentSettings()
         self.messages = []
         self._timeout_mute: ManualUserMuteStrategy | None = None
+        self._kicked_off = False
 
     async def run_bot(
         self,
@@ -147,7 +149,11 @@ class VoiceBotRunner:
             FunctionCallUserMuteStrategy(),
         ]
 
-        if not is_chat and agent_settings.first_message_mode != FirstMessageMode.USER:
+        if (
+            not is_chat
+            and agent_settings.first_message_mode != FirstMessageMode.USER
+            and not agent_settings.opening_interruptible
+        ):
             user_mute_strategies.append(FirstSpeechUserMuteStrategy())
 
         self._timeout_mute = ManualUserMuteStrategy()
@@ -155,9 +161,13 @@ class VoiceBotRunner:
 
         user_params = LLMUserAggregatorParams(
             vad_analyzer=vad_analyzer,
-            user_idle_timeout=agent_settings.user_idle_timeout,
+            # Silence in chat means reading/typing, not dead air.
+            user_idle_timeout=0 if is_chat else agent_settings.user_idle_timeout,
             user_turn_strategies=UserTurnStrategies(),
             user_mute_strategies=user_mute_strategies,
+            # A VAD-started turn cancels the in-flight LLM run; if it ends with no
+            # transcript the bot would go silent. Re-run the LLM for such turns.
+            empty_user_turn=EmptyUserTurnConfig(max_consecutive_recoveries=5),
         )
 
         context_aggregator = LLMContextAggregatorPair(
@@ -202,7 +212,7 @@ class VoiceBotRunner:
             enable_heartbeats=False,
         )
 
-        idle_handler = IdleHandler(threshold=3)
+        idle_handler = IdleHandler(threshold=agent_settings.silence_timeout_attempts)
 
         user_aggregator = context_aggregator.user()
         assistant_aggregator = context_aggregator.assistant()
@@ -347,8 +357,10 @@ class VoiceBotRunner:
         return sink
 
     async def kick_start(self):
-        if not self.task:
+        # LiveKit fires both on_client_connected and on_first_participant_joined.
+        if self._kicked_off or not self.task:
             return
+        self._kicked_off = True
 
         if self.recording:
             await self.recording.audiobuffer.start_recording()
