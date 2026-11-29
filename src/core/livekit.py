@@ -1,14 +1,11 @@
 import asyncio
 from contextlib import asynccontextmanager
-import json
 from typing import Awaitable, Callable
 
 import aiohttp
 from pipecat.transports.livekit.transport import LiveKitTransport
 from pipecat.pipeline.worker import PipelineWorker
-from pipecat.processors.frameworks.rtvi import RTVIProcessor
 from loguru import logger
-import pipecat.processors.frameworks.rtvi.models as RTVI
 from pipecat.transports.livekit.utils import LiveKitRESTHelper
 from config.settings import app_settings
 
@@ -32,7 +29,6 @@ class LivekiSession:
     def setup_livekit(
         self,
         task: PipelineWorker,
-        rtvi: RTVIProcessor,
         kick_start: Callable[..., Awaitable[None]],
     ):
         timeout_event = asyncio.Event()
@@ -53,11 +49,9 @@ class LivekiSession:
 
             await kick_start()
 
-        @transport.event_handler("on_data_received")
-        async def on_data_received(transport: LiveKitTransport, data: str, p_id: str):  # pyright: ignore[reportUnusedFunction]
-            json_data = json.loads(data)
-            message = RTVI.Message(**json_data)
-            await rtvi.handle_message(message)
+        # No on_data_received handler: LiveKitTransport already pushes every data
+        # packet to the RTVIProcessor via push_app_message. Handling it here too
+        # dispatched each client message twice.
 
         @transport.event_handler("on_participant_disconnected")
         async def on_participant_disconnected(transport: LiveKitTransport, p_id: str):  # pyright: ignore[reportUnusedFunction]

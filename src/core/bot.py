@@ -324,7 +324,7 @@ class VoiceBotRunner:
         livekit_sesison = None
         if isinstance(transport, LiveKitTransport):
             livekit_sesison = LivekiSession(transport)
-            livekit_sesison.setup_livekit(task, task.rtvi, self.kick_start)
+            livekit_sesison.setup_livekit(task, self.kick_start)
 
         runner = WorkerRunner(handle_sigint=False, force_gc=True)
 
