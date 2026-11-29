@@ -14,8 +14,7 @@ from pipecat.frames.frames import (
 )
 from pipecat.observers.base_observer import BaseObserver
 from pipecat.pipeline.pipeline import Pipeline
-from pipecat.pipeline.runner import PipelineRunner
-from pipecat.pipeline.task import PipelineParams, PipelineTask
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext, LLMContextMessage
 from pipecat.processors.aggregators.llm_response_universal import (
     AssistantTurnStoppedMessage,
@@ -49,7 +48,7 @@ from core.types import CallTimeout, ConversationInfoFrame, LLMHistoryMessage
 from factory.llm import create_llm_service
 from factory.stt import create_stt_service
 from factory.tts import create_tts_service
-from pipecat_whisker import WhiskerObserver
+from pipecat.workers.runner import WorkerRunner
 from pipecat.transports.livekit.transport import LiveKitTransport
 
 from pipecat.audio.vad.silero import SileroVADAnalyzer
@@ -58,7 +57,7 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 class VoiceBotRunner:
     def __init__(self):
 
-        self.task: PipelineTask | None = None
+        self.task: PipelineWorker | None = None
         self.recording = None
         self.agent_settings = AgentSettings()
         self.messages = []
@@ -146,7 +145,7 @@ class VoiceBotRunner:
         stt_service: list[STTService] = []
         tts_service: list[TTSService] = []
 
-        task: PipelineTask | None = None
+        task: PipelineWorker | None = None
 
         system_prompt = conversation.system_prompt
 
@@ -272,16 +271,7 @@ class VoiceBotRunner:
 
         observers: list[BaseObserver] = []
 
-        if agent_settings.observe:
-            file_name = Path.cwd() / f"whisker/{conversation.id}.bin"
-            observers.append(
-                WhiskerObserver(
-                    pipeline,
-                    file_name=str(file_name),
-                )
-            )
-
-        task = PipelineTask(
+        task = PipelineWorker(
             pipeline,
             params=pipelineParams,
             observers=observers,
@@ -293,6 +283,8 @@ class VoiceBotRunner:
         )
 
         self.task = task
+
+        whisker = self._attach_whisker(task, conversation) if agent_settings.observe else None
 
         @transport.event_handler("on_client_connected")
         async def on_client_connected(transport: BaseTransport, client: Any):  # pyright: ignore[reportUnusedFunction]
@@ -334,14 +326,36 @@ class VoiceBotRunner:
             livekit_sesison = LivekiSession(transport)
             livekit_sesison.setup_livekit(task, task.rtvi, self.kick_start)
 
-        runner = PipelineRunner(handle_sigint=False, force_gc=True)
+        runner = WorkerRunner(handle_sigint=False, force_gc=True)
 
-        await runner.run(self.task)
+        await runner.add_workers(task)
+        if whisker:
+            await runner.add_workers(whisker)
+        await runner.run()
 
         if livekit_sesison:
             await livekit_sesison.delete_room()
 
         return True
+
+    def _attach_whisker(self, worker: PipelineWorker, conversation: ConversationInfoFrame):
+        """Record the pipeline to whisker/{conversation_id}.whisk.
+
+        The sink is a runner peer that never finishes on its own, so end it with
+        the pipeline or the runner (auto_end) never returns.
+        """
+        from pipecat_whisker import WhiskerFile
+
+        whisker_dir = Path.cwd() / "whisker"
+        whisker_dir.mkdir(exist_ok=True)
+        sink = WhiskerFile(str(whisker_dir / f"{conversation.id}.whisk"))
+        worker.add_observer(sink.create_observer(worker))
+
+        @worker.event_handler("on_pipeline_finished")
+        async def end_whisker(event: str, frame: EndFrame | CancelFrame):  # pyright: ignore[reportUnusedFunction]
+            await sink.end(reason="pipeline finished")
+
+        return sink
 
     async def kick_start(self):
         if not self.task:

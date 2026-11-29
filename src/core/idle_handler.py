@@ -1,5 +1,5 @@
 from pipecat.frames.frames import (
-    EndTaskFrame,
+    EndWorkerFrame,
     LLMMessagesAppendFrame,
     TTSSpeakFrame,
 )
@@ -46,4 +46,4 @@ class IdleHandler:
                     append_to_context=True,
                 )
             )
-            await aggregator.push_frame(EndTaskFrame("user_idle_timeout"), FrameDirection.UPSTREAM)
+            await aggregator.push_frame(EndWorkerFrame("user_idle_timeout"), FrameDirection.UPSTREAM)

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pipecat.frames.frames import SystemFrame
 from pipecat.runner.types import RunnerArguments
-from pipecat.pipeline.task import PipelineTask
+from pipecat.pipeline.worker import PipelineWorker
 from typing import NotRequired, TypedDict
 
 
@@ -51,4 +51,4 @@ class CallTimeout:
     message: str = "Bye"
 
 
-GetTaskType = Callable[[], PipelineTask | None]
+GetTaskType = Callable[[], PipelineWorker | None]

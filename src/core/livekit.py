@@ -5,7 +5,7 @@ from typing import Awaitable, Callable
 
 import aiohttp
 from pipecat.transports.livekit.transport import LiveKitTransport
-from pipecat.pipeline.task import PipelineTask
+from pipecat.pipeline.worker import PipelineWorker
 from pipecat.processors.frameworks.rtvi import RTVIProcessor
 from loguru import logger
 import pipecat.processors.frameworks.rtvi.models as RTVI
@@ -21,7 +21,7 @@ class LivekiSession:
         self.transport = transport
         self.room_name = transport._client._room_name  # pyright: ignore[reportPrivateUsage]
 
-    async def wait_for_participant(self, event: asyncio.Event, task: PipelineTask):
+    async def wait_for_participant(self, event: asyncio.Event, task: PipelineWorker):
         try:
             await asyncio.wait_for(event.wait(), timeout=10)
             logger.info("Participant joined within 10 seconds")
@@ -31,7 +31,7 @@ class LivekiSession:
 
     def setup_livekit(
         self,
-        task: PipelineTask,
+        task: PipelineWorker,
         rtvi: RTVIProcessor,
         kick_start: Callable[..., Awaitable[None]],
     ):
