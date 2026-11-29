@@ -44,6 +44,7 @@ from core.idle_handler import IdleHandler
 from core.livekit import LivekiSession
 from core.recording import start_recording
 from core.transport import prepare_transport
+from core.user_mute import ManualUserMuteStrategy
 from core.types import CallTimeout, ConversationInfoFrame, EndedReason, LLMHistoryMessage
 from factory.llm import create_llm_service
 from factory.stt import create_stt_service
@@ -55,12 +56,15 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 
 
 class VoiceBotRunner:
+    LIVEKIT_MAX_SESSION_TIME = 600
+
     def __init__(self):
 
         self.task: PipelineWorker | None = None
         self.recording = None
         self.agent_settings = AgentSettings()
         self.messages = []
+        self._timeout_mute: ManualUserMuteStrategy | None = None
 
     async def run_bot(
         self,
@@ -69,56 +73,26 @@ class VoiceBotRunner:
     ):
         return await self._run_bot(runner_args, conversation)
 
-    async def _handle_timeout(self, call_timeout: CallTimeout | None):
+    async def _handle_timeout(self, call_timeout: CallTimeout):
+        """End the call once it has run for call_timeout.timeout seconds."""
+        await asyncio.sleep(call_timeout.timeout)
+
         task = self.task
-
-        if (
-            not task
-            or task.has_finished()
-            or not call_timeout
-            or not call_timeout.timeout
-        ):
+        if not task or task.has_finished():
             return
 
-        async def call_timeout_func(sec: float, message: str | None = None):
-            await asyncio.sleep(sec)
+        logger.debug(f"Call timeout reached after {call_timeout.timeout}s, ending call")
 
-            logger.debug(f"Call timeout {type} reached after {sec}s, ending call")
+        # Block user audio/interruptions so a barge-in can't cut the goodbye short.
+        if self._timeout_mute:
+            self._timeout_mute.enable()
 
-            frames: list[Frame] = [
-                InterruptionFrame(),
-            ]
+        frames: list[Frame] = [InterruptionFrame()]
+        if call_timeout.message:
+            frames.append(TTSSpeakFrame(call_timeout.message, append_to_context=False))
+        frames.append(EndFrame(EndedReason.CALL_TIMEOUT))
 
-            if message:
-                frames.append(TTSSpeakFrame(message))
-
-            frames.append(EndFrame(EndedReason.CALL_TIMEOUT))
-
-            await task.queue_frames(frames)
-
-        tasks: list[asyncio.Task[None]] = [
-            asyncio.create_task(
-                call_timeout_func(
-                    call_timeout.timeout,
-                    call_timeout.message,
-                )
-            )
-        ]
-
-        if not len(tasks):
-            return
-
-        try:
-            _done, pending = await asyncio.wait(
-                tasks, return_when=asyncio.FIRST_COMPLETED
-            )
-
-            for task_coro in pending:
-                task_coro.cancel()
-        except asyncio.CancelledError:
-            for t in tasks:
-                if not t.done():
-                    t.cancel()
+        await task.queue_frames(frames)
 
     async def _run_bot(
         self,
@@ -175,6 +149,9 @@ class VoiceBotRunner:
 
         if not is_chat and agent_settings.first_message_mode != FirstMessageMode.USER:
             user_mute_strategies.append(FirstSpeechUserMuteStrategy())
+
+        self._timeout_mute = ManualUserMuteStrategy()
+        user_mute_strategies.append(self._timeout_mute)
 
         user_params = LLMUserAggregatorParams(
             vad_analyzer=vad_analyzer,
@@ -299,13 +276,20 @@ class VoiceBotRunner:
             logger.info("Client disconnected")
             await task.cancel(reason=EndedReason.USER)
 
-        # call_timeout_task = task_manager.create_task(  # type: ignore
-        #     self._handle_timeout(task, agent_settings.timeouts.call_timeout),
-        #     "call_timeout",
-        # )
+        call_timeout = agent_settings.call_timeout
+        if isinstance(transport, LiveKitTransport) and (
+            not call_timeout.timeout or call_timeout.timeout > self.LIVEKIT_MAX_SESSION_TIME
+        ):
+            call_timeout.timeout = self.LIVEKIT_MAX_SESSION_TIME
+
+        call_timeout_task: asyncio.Task[None] | None = None
 
         @task.event_handler("on_pipeline_started")
         async def on_pipeline_started(event: str, frame: Frame):  # pyright: ignore[reportUnusedFunction]
+            nonlocal call_timeout_task
+            if call_timeout.timeout:
+                call_timeout_task = asyncio.create_task(self._handle_timeout(call_timeout))
+
             if (
                 not is_voice_to_voice
                 and not is_chat
@@ -323,10 +307,8 @@ class VoiceBotRunner:
             conversation.ended_reason = frame.reason or default
             logger.info(f"Call ended: {conversation.ended_reason}")
 
-            # try:
-            #     call_timeout_task.cancel()
-            # except:
-            #     pass
+            if call_timeout_task:
+                call_timeout_task.cancel()
 
         livekit_sesison = None
         if isinstance(transport, LiveKitTransport):
