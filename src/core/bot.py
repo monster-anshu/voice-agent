@@ -1,4 +1,6 @@
 import asyncio
+import gc
+import time
 from pathlib import Path
 from typing import Any
 
@@ -297,6 +299,7 @@ class VoiceBotRunner:
         @task.event_handler("on_pipeline_started")
         async def on_pipeline_started(event: str, frame: Frame):  # pyright: ignore[reportUnusedFunction]
             nonlocal call_timeout_task
+            logger.info(f"Pipeline ready in {time.perf_counter() - setup_started_at:.3f}s")
             if call_timeout.timeout:
                 call_timeout_task = asyncio.create_task(self._handle_timeout(call_timeout))
 
@@ -325,15 +328,27 @@ class VoiceBotRunner:
             livekit_sesison = LivekiSession(transport)
             livekit_sesison.setup_livekit(task, self.kick_start)
 
+        setup_started_at = time.perf_counter()
         runner = WorkerRunner(handle_sigint=False, force_gc=True)
 
-        await runner.add_workers(task)
-        if whisker:
-            await runner.add_workers(whisker)
-        await runner.run()
+        try:
+            await runner.add_workers(task)
+            if whisker:
+                await runner.add_workers(whisker)
+            setup_started_at = time.perf_counter()
+            await runner.run()
 
-        if livekit_sesison:
-            await livekit_sesison.delete_room()
+            for leftover in task.task_manager.current_tasks():  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+                if not leftover.done():
+                    leftover.cancel()
+
+            if livekit_sesison:
+                await livekit_sesison.delete_room()
+        finally:
+            if self.recording:
+                self.recording.stop_recording()
+            self.task = None
+            gc.collect()
 
         return True
 
